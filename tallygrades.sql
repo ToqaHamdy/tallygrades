@@ -37,6 +37,8 @@ create table if not exists tg.audit (id bigserial primary key, ts timestamptz no
 -- project teams: a team can mix students of several groups of the course
 create table if not exists tg.teams (course text not null, num int not null, name text not null default '', leader text not null default '', primary key (course, num));
 create table if not exists tg.team_members (course text not null, sid text not null, num int not null, primary key (course, sid));
+-- the order of the members on the team page (the discussion order); a student added later goes last
+alter table tg.team_members add column if not exists pos int;
 -- students whose attendance mark is the full mark whatever their attendance % (set by the TA, e.g. when attendance is closed for the term)
 create table if not exists tg.att_full (course text not null, sid text not null, by_ta text not null default '', ts timestamptz not null default now(), primary key (course, sid));
 -- the weekly schedule of each group: day (0 = Sunday), time, room and the TA named in the schedule
@@ -1041,12 +1043,43 @@ begin
   for g in select distinct st.grp from tg.team_members m join tg.students st on st.course = m.course and st.sid = m.sid where m.course = p_course and m.num = p_num order by 1 loop
     for r in select value from jsonb_array_elements(tg.grade_rows(p_course, g)) loop
       if exists (select 1 from tg.team_members m where m.course = p_course and m.num = p_num and m.sid = r->>'id') then
-        acc := acc || jsonb_build_array(r || jsonb_build_object('leader', r->>'id' = t.leader, 'canEdit', true));
+        acc := acc || jsonb_build_array(r || jsonb_build_object('leader', r->>'id' = t.leader, 'canEdit', true,
+          'pos', (select m.pos from tg.team_members m where m.course = p_course and m.sid = r->>'id')));
       end if;
     end loop;
   end loop;
-  select coalesce(jsonb_agg(x order by (x->>'leader')::boolean desc, x->>'group', x->>'name'), '[]') into acc from jsonb_array_elements(acc) x;
-  return jsonb_build_object('course', p_course, 'num', t.num, 'name', t.name, 'canEditItems', me.role = 'Admin', 'rows', acc) || tg.items_json(p_course);
+  select coalesce(jsonb_agg(x order by (x->>'pos')::int nulls last, x->>'group', x->>'name'), '[]') into acc from jsonb_array_elements(acc) x;
+  return jsonb_build_object('course', p_course, 'num', t.num, 'name', t.name, 'canEditItems', me.role = 'Admin', 'rows', acc,
+    'leaderName', coalesce((select st.name from tg.students st where st.course = p_course and st.sid = t.leader order by st.ord limit 1), '')) || tg.items_json(p_course);
+end $$;
+-- add a student of the course to a team (by ID); a student in another team moves here. They go last in the order.
+create or replace function public.team_add_member(p_pin text, p_course text, p_num int, p_id text) returns jsonb language plpgsql security definer set search_path = tg, public, extensions as $$
+declare me tg.staff := tg.who(p_pin); st tg.students; old int;
+begin
+  perform tg.in_course(me, p_course);
+  if not exists (select 1 from tg.teams where course = p_course and num = p_num) then raise exception 'Team not found.'; end if;
+  select * into st from tg.students where course = p_course and sid = tg.norm_id(p_id) order by ord limit 1;
+  if not found then raise exception 'No student with ID % in this course.', coalesce(nullif(btrim(p_id), ''), '(empty)'); end if;
+  select num into old from tg.team_members where course = p_course and sid = st.sid;
+  if old = p_num then raise exception '% is already in this team.', st.name; end if;
+  insert into tg.team_members (course, sid, num, pos)
+    values (p_course, st.sid, p_num, coalesce((select max(pos) from tg.team_members where course = p_course and num = p_num), 0) + 1)
+    on conflict (course, sid) do update set num = excluded.num, pos = excluded.pos;
+  if old is not null then update tg.teams set leader = '' where course = p_course and num = old and leader = st.sid; end if;
+  perform tg.note(p_course, st.grp, 'Added ' || st.name || ' (' || st.sid || ') to team ' || p_num || coalesce(' from team ' || old, ''), me.name);
+  return public.team_view(p_pin, p_course, p_num) || jsonb_build_object('movedFrom', old, 'added', st.name);
+end $$;
+-- take a student out of a team (they stay in their group with all their marks)
+create or replace function public.team_remove_member(p_pin text, p_course text, p_num int, p_id text) returns jsonb language plpgsql security definer set search_path = tg, public, extensions as $$
+declare me tg.staff := tg.who(p_pin); st tg.students;
+begin
+  perform tg.in_course(me, p_course);
+  select * into st from tg.students where course = p_course and sid = tg.norm_id(p_id) order by ord limit 1;
+  delete from tg.team_members where course = p_course and num = p_num and sid = tg.norm_id(p_id);
+  if not found then raise exception 'This student is not in the team.'; end if;
+  update tg.teams set leader = '' where course = p_course and num = p_num and leader = tg.norm_id(p_id);
+  perform tg.note(p_course, coalesce(st.grp, ''), 'Removed ' || coalesce(st.name, p_id) || ' from team ' || p_num, me.name);
+  return public.team_view(p_pin, p_course, p_num);
 end $$;
 -- marks for team members; each mark is saved in the student's own group, like the group grades page
 create or replace function public.save_team_scores(p_pin text, p_course text, p_num int, p_changes jsonb) returns jsonb language plpgsql security definer set search_path = tg, public, extensions as $$
@@ -1107,7 +1140,7 @@ begin
     'open_session(text,text,text,int,int,boolean,boolean,jsonb)', 'live_status(text,text)', 'extend_session(text,text,int)', 'close_session(text,text)',
     'random_check(text,text,int)', 'session_mark(text,text,text)', 'group_state(text,text,text,int)', 'week_view(text,text,text,int)', 'group_summary(text,text,text)',
     'mark(text,text,text,int,text,text)', 'mark_all(text,text,text,int)', 'mark_weeks(text,text,text,jsonb,text)', 'add_guest(text,text,text,int,text)', 'grades_view(text,text,text)', 'ask_data(text)',
-    'save_items(text,text,numeric,jsonb)', 'import_attendance(text,text,jsonb)', 'team_view(text,text,int)', 'save_team_scores(text,text,int,jsonb)', 'save_scores(text,text,text,jsonb)', 'final_export(text)', 'export_all(text)', 'change_history(text,text,text)', 'student_profile(text,text,text)', 'ta_activity(text,text)', 'add_student(text,text,text,text,text)', 'remove_student(text,text,text,text)', 'set_gemini_key(text,text)', 'gemini_key(text)'] loop
+    'save_items(text,text,numeric,jsonb)', 'import_attendance(text,text,jsonb)', 'team_view(text,text,int)', 'save_team_scores(text,text,int,jsonb)', 'team_add_member(text,text,int,text)', 'team_remove_member(text,text,int,text)', 'save_scores(text,text,text,jsonb)', 'final_export(text)', 'export_all(text)', 'change_history(text,text,text)', 'student_profile(text,text,text)', 'ta_activity(text,text)', 'add_student(text,text,text,text,text)', 'remove_student(text,text,text,text)', 'set_gemini_key(text,text)', 'gemini_key(text)'] loop
     execute 'revoke all on function public.' || f || ' from public';
     execute 'grant execute on function public.' || f || ' to anon, authenticated';
   end loop;
