@@ -40,7 +40,7 @@ try { if (localStorage.getItem('tg_theme') === 'light') document.documentElement
 try {
   if (localStorage.getItem('tg_lang') === 'ar') {
     document.documentElement.lang = 'ar'; document.documentElement.dir = 'rtl';
-    document.write('<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet"><script src="ar.js?v=5"><\/script>');
+    document.write('<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet"><script src="ar.js?v=6"><\/script>');
   }
 } catch (e) {}
 </script>
@@ -740,6 +740,11 @@ try {
   .gstat:first-child { background: var(--accent); border-color: transparent; color: var(--on-accent); }
   .gstat:first-child span { color: var(--on-accent); opacity: .8; }
   .gtools { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+  .tadd { display: flex; gap: 8px; align-items: center; }
+  .tadd .in { width: 170px; }
+  .tdel { margin-left: 6px; width: 20px; height: 20px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: var(--muted); font-size: 14px; line-height: 1; cursor: pointer; opacity: .55; }
+  .tdel:hover { opacity: 1; color: #EF4444; border-color: #EF4444; }
+  .tdel:disabled { opacity: .3; cursor: default; }
   .gtools .in { max-width: 320px; }
   .seg { display: inline-flex; align-items: stretch; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--card); flex-wrap: wrap; }
   .seg span { padding: 10px 14px; font-family: var(--mono); font-size: 11.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); background: var(--card2); display: flex; align-items: center; }
@@ -1157,6 +1162,7 @@ try {
   [dir="rtl"] .ochip.on { padding-left: 12px; padding-right: initial; }
   [dir="rtl"] .tmchip { margin-right: 8px; margin-left: initial; }
   [dir="rtl"] .lead { margin-right: 6px; margin-left: initial; }
+  [dir="rtl"] .tdel { margin-right: 6px; margin-left: initial; }
   [dir="rtl"] .pw-wrap .in { padding-left: 50px; padding-right: initial; }
   [dir="rtl"] .pw-eye { left: 6px; right: initial; }
   [dir="rtl"] .bot-fab { left: 22px; right: initial; }
@@ -3735,7 +3741,7 @@ const BOOT = null;
     markAll: ['mark_all', ['p_pin', 'p_course', 'p_group', 'p_week']], markWeeks: ['mark_weeks', ['p_pin', 'p_course', 'p_group', 'p_items', 'p_status']], addGuest: ['add_guest', ['p_pin', 'p_course', 'p_group', 'p_week', 'p_id']],
     gradesView: ['grades_view', ['p_pin', 'p_course', 'p_group']], saveItems: ['save_items', ['p_pin', 'p_course', 'p_att_max', 'p_items']],
     saveScores: ['save_scores', ['p_pin', 'p_course', 'p_group', 'p_changes']], finalExport: ['final_export', ['p_pin']], importAttendance: ['import_attendance', ['p_pin', 'p_course', 'p_rows']],
-    teamView: ['team_view', ['p_pin', 'p_course', 'p_num']], saveTeamScores: ['save_team_scores', ['p_pin', 'p_course', 'p_num', 'p_changes']], exportAll: ['export_all', ['p_pin']], changeHistory: ['change_history', ['p_pin', 'p_course', 'p_group']], studentProfile: ['student_profile', ['p_pin', 'p_course', 'p_id']], setGeminiKey: ['set_gemini_key', ['p_pin', 'p_key']], geminiKey: ['gemini_key', ['p_pin']], taActivity: ['ta_activity', ['p_pin', 'p_ta']], addStudent: ['add_student', ['p_pin', 'p_course', 'p_group', 'p_name', 'p_id']], removeStudent: ['remove_student', ['p_pin', 'p_course', 'p_group', 'p_id']]
+    teamView: ['team_view', ['p_pin', 'p_course', 'p_num']], saveTeamScores: ['save_team_scores', ['p_pin', 'p_course', 'p_num', 'p_changes']], teamAdd: ['team_add_member', ['p_pin', 'p_course', 'p_num', 'p_id']], teamRemove: ['team_remove_member', ['p_pin', 'p_course', 'p_num', 'p_id']], exportAll: ['export_all', ['p_pin']], changeHistory: ['change_history', ['p_pin', 'p_course', 'p_group']], studentProfile: ['student_profile', ['p_pin', 'p_course', 'p_id']], setGeminiKey: ['set_gemini_key', ['p_pin', 'p_key']], geminiKey: ['gemini_key', ['p_pin']], taActivity: ['ta_activity', ['p_pin', 'p_ta']], addStudent: ['add_student', ['p_pin', 'p_course', 'p_group', 'p_name', 'p_id']], removeStudent: ['remove_student', ['p_pin', 'p_course', 'p_group', 'p_id']]
   };
   async function api(fn, ...args) {
     const [name, params] = RPC[fn];
@@ -7015,9 +7021,10 @@ const BOOT = null;
       onState: () => { if ($('st')) status(); } });
     const unsaved = () => Object.keys(dirty).length;
     app.innerHTML = '<div class="wrap" style="--tc:' + teamColor(t.num) + '"><button class="back" id="bk" type="button"><span class="bk-ic" aria-hidden="true"></span>' + esc(t.course) + '</button>' +
-      '<div class="top"><div class="gtitle"><span class="gbadge team-badge">T' + t.num + '</span><div><h1>' + esc(t.name) + '</h1><p class="sub">Team ' + t.num + ' of ' + esc(t.course) + ', ' + t.count + ' students from ' +
-      (t.groups || []).map(esc).join(', ') + '. Type a mark in the <b>Whole team</b> row to give it to everyone, change any student after that. Marks save on their own.</p></div></div></div>' +
-      '<div class="gtools"><input class="in" id="sr" type="search" placeholder="Search a name or ID"><span class="note">Leader: <b style="color:var(--text)">' + esc(t.leader || 'not set') + '</b></span></div>' +
+      '<div class="top"><div class="gtitle"><span class="gbadge team-badge">T' + t.num + '</span><div><h1>' + esc(t.name) + '</h1><p class="sub"><span id="tsub">Team ' + t.num + ' of ' + esc(t.course) + ', ' + t.count + ' students from ' +
+      (t.groups || []).map(esc).join(', ') + '.</span> Type a mark in the <b>Whole team</b> row to give it to everyone, change any student after that. Marks save on their own.</p></div></div></div>' +
+      '<div class="gtools"><input class="in" id="sr" type="search" placeholder="Search a name or ID"><span class="note">Leader: <b style="color:var(--text)" id="tlead">' + esc(t.leader || 'not set') + '</b></span>' +
+      '<span class="tadd"><input class="in" id="addid" inputmode="numeric" placeholder="Student ID to add" aria-label="Student ID to add to the team"><button class="btn ghost" id="addbtn" type="button">Add to team</button></span></div>' +
       '<div class="table-wrap gtable"><table><thead id="th"></thead><tbody id="rows"><tr><td style="color:var(--muted)">Loading</td></tr></tbody></table></div>' +
       '<p class="note" style="margin-top:14px">Each mark is saved in the student\'s own group, so it also shows on that group\'s grades page.</p>' +
       '<div class="savebar" id="sbar"><span id="st">All marks saved</span><button class="btn" id="save" type="button" disabled>Save</button></div></div>';
@@ -7034,6 +7041,10 @@ const BOOT = null;
       $('st').textContent = saver.text(n, bad);
     };
     function render() {
+      const gs = [...new Set(V.rows.map(r => r.group))].sort();
+      $('tsub').textContent = 'Team ' + t.num + ' of ' + t.course + ', ' + V.rows.length + (V.rows.length === 1 ? ' student' : ' students') + (gs.length ? ' from ' + gs.join(', ') : '') + '.';
+      $('tlead').textContent = V.leaderName || 'not set';
+      t.count = V.rows.length; t.groups = gs;
       if (!V.items.length) {
         $('th').innerHTML = '';
         $('rows').innerHTML = '<tr><td style="padding:22px;white-space:normal">No grade items yet. The admin adds them in the Courses tab (for example Project or Discussion).</td></tr>';
@@ -7045,7 +7056,8 @@ const BOOT = null;
       const editable = V.rows.some(r => r.canEdit);
       $('rows').innerHTML = (editable ? '<tr class="teamrow"><td class="sx"></td><td class="sn"><div class="stn">Whole team</div><div class="sid">Type here to give the same mark to everyone</div></td><td></td><td></td>' +
           V.items.map(it => '<td class="num">' + markCell(it, 'tcell', '', 'data-k="' + esc(it.key) + '" aria-label="' + esc(it.item + ' for the whole team') + '"') + '</td>').join('') + '<td class="tot"></td></tr>' : '') +
-        V.rows.map((r, i) => '<tr data-q="' + esc((r.name + ' ' + r.id + ' ' + r.group).toLowerCase()) + '"' + (r.leader ? ' class="leader"' : '') + '><td class="sx">' + (i + 1) + '</td>' +
+        V.rows.map((r, i) => '<tr data-q="' + esc((r.name + ' ' + r.id + ' ' + r.group).toLowerCase()) + '"' + (r.leader ? ' class="leader"' : '') + '><td class="sx">' + (i + 1) +
+          '<button class="tdel" type="button" data-del="' + esc(r.id) + '" title="Remove from the team" aria-label="' + esc('Remove ' + r.name + ' from the team') + '">&times;</button></td>' +
           '<td class="sn"><div class="stn">' + stuLink(V.course, r.id, r.name) + (r.leader ? ' <span class="lead">Leader</span>' : '') + '</div><div class="sid">' + esc(r.id) + '</div></td>' +
           '<td class="mono">' + esc(r.group) + '</td>' +
           '<td><div class="attline"><b class="' + (r.pct === '' ? '' : level(r.pct)) + '">' + (r.pct === '' ? '&ndash;' : fmtPct(r.pct)) + '</b></div><div class="wk">' +
@@ -7067,6 +7079,13 @@ const BOOT = null;
         recalc(Number(inp.dataset.i)); status(); saver.kick();
       });
       $('rows').querySelectorAll('.mcell').forEach(inp => inp.addEventListener('blur', () => { if (unsaved()) saver.flush(); }));
+      $('rows').querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
+        const r = V.rows.find(x => x.id === b.dataset.del);
+        if (!r || !confirm(document.documentElement.dir === 'rtl' ? 'تشيل ' + r.name + ' (' + r.id + ') من فريق ' + t.num + '؟ درجاته هتفضل في جروبه.' : 'Remove ' + r.name + ' (' + r.id + ') from team ' + t.num + '? Their marks stay in their group.')) return;
+        if (unsaved()) await saver.flush();
+        b.disabled = true;
+        try { V = await api('teamRemove', PIN, t.course, t.num, r.id); render(); toast(r.name + ' is out of team ' + t.num + '.'); } catch (e) { b.disabled = false; toast(errMsg(e)); }
+      });
       /* the Whole team row writes its mark into every member this user can edit */
       $('rows').querySelectorAll('.tcell').forEach(inp => inp.oninput = () => {
         check(inp);
@@ -7084,6 +7103,19 @@ const BOOT = null;
     }
     async function load() { try { V = await api('teamView', PIN, t.course, t.num); const n = saver.restore(); render(); if (n) { toast(n + (n > 1 ? ' marks' : ' mark') + ' from last time were not saved. Saving them now.'); saver.kick(300); } } catch (e) { toast(errMsg(e)); } }
     $('save').onclick = () => saver.flush();
+    const addMember = async () => {
+      const id = $('addid').value.trim();
+      if (!id) { $('addid').focus(); return; }
+      if (unsaved()) await saver.flush();
+      $('addbtn').disabled = true;
+      try {
+        const res = await api('teamAdd', PIN, t.course, t.num, id); V = res; $('addid').value = ''; render();
+        toast(res.added + ' added to team ' + t.num + (res.movedFrom ? ' (moved from team ' + res.movedFrom + ')' : '') + '.');
+      } catch (e) { toast(errMsg(e)); }
+      $('addbtn').disabled = false;
+    };
+    $('addbtn').onclick = addMember;
+    $('addid').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); addMember(); } };
     load();
   }
   function itemsDialog(course, V, reload) {
