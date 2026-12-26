@@ -37,6 +37,8 @@ create table if not exists tg.audit (id bigserial primary key, ts timestamptz no
 -- project teams: a team can mix students of several groups of the course
 create table if not exists tg.teams (course text not null, num int not null, name text not null default '', leader text not null default '', primary key (course, num));
 create table if not exists tg.team_members (course text not null, sid text not null, num int not null, primary key (course, sid));
+-- students whose attendance mark is the full mark whatever their attendance % (set by the TA, e.g. when attendance is closed for the term)
+create table if not exists tg.att_full (course text not null, sid text not null, by_ta text not null default '', ts timestamptz not null default now(), primary key (course, sid));
 -- the weekly schedule of each group: day (0 = Sunday), time, room and the TA named in the schedule
 create table if not exists tg.schedule (course text not null, grp text not null, ta text not null default '', day int not null, starts time not null, ends time not null, room text not null default '',
   primary key (course, grp, day, starts));
@@ -50,6 +52,7 @@ alter table tg.devices enable row level security;  alter table tg.items enable r
 alter table tg.grades enable row level security;   alter table tg.settings enable row level security;
 alter table tg.tokens enable row level security;
 alter table tg.teams enable row level security;    alter table tg.team_members enable row level security;
+alter table tg.att_full enable row level security;
 alter table tg.schedule enable row level security;
 alter table tg.audit enable row level security;
 
@@ -247,6 +250,9 @@ create or replace function tg.items_json(c text) returns jsonb language sql stab
     'attendanceMax', coalesce((select max from tg.items where course = c and kind = 'Attendance'), 0),
     'items', coalesce((select jsonb_agg(jsonb_build_object('key', key, 'item', item, 'max', max, 'check', kind = 'Check') order by ord) from tg.items where course = c and kind <> 'Attendance'), '[]')) $$;
 
+-- the attendance % used for the attendance mark: 100% for a student in tg.att_full, else their real %
+create or replace function tg.att_pct(c text, v_sid text, v_pct numeric) returns numeric language sql stable as $$
+  select case when v_pct is not null and exists (select 1 from tg.att_full f where f.course = c and f.sid = v_sid) then 1 else v_pct end $$;
 create or replace function tg.grade_rows(c text, g text default null, t text default null) returns jsonb language sql stable as $$
   with it as (select key from tg.items where course = c and kind <> 'Attendance'),
   att as (select coalesce((select max from tg.items where course = c and kind = 'Attendance'), 0) as mx),
@@ -260,9 +266,9 @@ create or replace function tg.grade_rows(c text, g text default null, t text def
       'group', m.grp, 'ta', m.ta, 'name', m.name, 'id', m.sid, 'weeks', to_jsonb(m.weeks), 'p', m.p, 'a', m.a, 'e', m.e, 'missed', to_jsonb(m.missed),
       'team', (select tm.num from tg.team_members tm where tm.course = c and tm.sid = m.sid),
       'pct', coalesce(to_jsonb(m.pct), '""'::jsonb),
-      'attGrade', case when att.mx > 0 and m.pct is not null then to_jsonb(round(m.pct * att.mx, 2)) else '""'::jsonb end,
+      'attGrade', case when att.mx > 0 and m.pct is not null then to_jsonb(round(tg.att_pct(c, m.sid, m.pct) * att.mx, 2)) else '""'::jsonb end,
       'scores', coalesce(agg.obj, '{}'::jsonb), 'by', coalesce(agg.byk, '{}'::jsonb),
-      'total', round(coalesce(agg.total, 0) + case when att.mx > 0 and m.pct is not null then round(m.pct * att.mx, 2) else 0 end, 2),
+      'total', round(coalesce(agg.total, 0) + case when att.mx > 0 and m.pct is not null then round(tg.att_pct(c, m.sid, m.pct) * att.mx, 2) else 0 end, 2),
       'section', (select jsonb_agg(case when v in ('P', 'E') then to_jsonb(1) when v = 'A' then to_jsonb(0) else '""'::jsonb end order by n)
                   from unnest(m.weeks) with ordinality as u(v, n) where n not in (7, 14))
     ) order by m.ord), '[]')
@@ -395,10 +401,10 @@ create or replace function tg.student_grade(c text, g text, v_sid text, v_pct nu
          from tg.items i where i.course = c and i.kind <> 'Attendance')
   select case when att.mx = 0 and not exists (select 1 from it) then null else jsonb_build_object(
     'attMax', att.mx,
-    'attGrade', case when att.mx > 0 and v_pct is not null then to_jsonb(round(v_pct * att.mx, 2)) else '""'::jsonb end,
+    'attGrade', case when att.mx > 0 and v_pct is not null then to_jsonb(round(tg.att_pct(c, v_sid, v_pct) * att.mx, 2)) else '""'::jsonb end,
     'items', coalesce((select jsonb_agg(jsonb_build_object('item', it.item, 'max', it.max, 'check', it.chk, 'score', coalesce(to_jsonb(it.score), '""'::jsonb),
                    'by', case when it.score is not null then it.who->>'by' else '' end, 't', case when it.score is not null then it.who->>'t' else '' end) order by it.ord) from it), '[]'),
-    'total', round(coalesce((select sum(it.score) from it), 0) + case when att.mx > 0 and v_pct is not null then round(v_pct * att.mx, 2) else 0 end, 2),
+    'total', round(coalesce((select sum(it.score) from it), 0) + case when att.mx > 0 and v_pct is not null then round(tg.att_pct(c, v_sid, v_pct) * att.mx, 2) else 0 end, 2),
     'max', att.mx + coalesce((select sum(it.max) from it where it.item !~* '^\s*bonus\M'), 0)) end
   from att $$;
 
