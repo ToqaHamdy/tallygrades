@@ -40,7 +40,7 @@ try { if (localStorage.getItem('tg_theme') === 'light') document.documentElement
 try {
   if (localStorage.getItem('tg_lang') === 'ar') {
     document.documentElement.lang = 'ar'; document.documentElement.dir = 'rtl';
-    document.write('<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet"><script src="ar.js?v=7"><\/script>');
+    document.write('<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet"><script src="ar.js?v=9"><\/script>');
   }
 } catch (e) {}
 </script>
@@ -5412,6 +5412,35 @@ const BOOT = null;
   }
   const colNum = (L) => L.split('').reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0);
   const colName = (n) => { let s = ''; while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; };
+  /* an Office Script (Excel on the web, Automate): writes each changed cell of the university sheet, after checking the student's ID on that row (or finding the row by ID) */
+  function officeScript(course, changes) {
+    const data = JSON.stringify(changes.map(x => [x[0], x[1], x[2], x[3], x[4], x[5]]));
+    return '// ' + course + ': ' + changes.length + ' marks from Tally Grades. Excel on the web: Automate, New Script, paste this, Run.\n' +
+      '// Each mark is written only in the row of its student (found by ID), so a sorted or moved row is still right.\n' +
+      'function main(workbook: ExcelScript.Workbook) {\n' +
+      '  // [sheet, row, column, ID column, ID, mark]\n' +
+      '  const C: (string | number)[][] = ' + data + ';\n' +
+      '  const norm = (v: string | number | boolean) => String(v).replace(/\\.0+$/, "").replace(/\\D/g, "");\n' +
+      '  const rowsOf: { [tab: string]: { [id: string]: number } } = {};\n' +
+      '  let done = 0, moved = 0; const missing: string[] = [];\n' +
+      '  for (const [tab, row, col, idCol, id, mark] of C) {\n' +
+      '    const ws = workbook.getWorksheet(String(tab));\n' +
+      '    if (!ws) { missing.push(id + " (no sheet " + tab + ")"); continue; }\n' +
+      '    if (!rowsOf[tab]) {\n' +
+      '      const used = ws.getUsedRange(true); const map: { [id: string]: number } = {};\n' +
+      '      if (used) { const vals = ws.getRangeByIndexes(0, 0, used.getRowIndex() + used.getRowCount(), Number(idCol)).getValues();\n' +
+      '        vals.forEach((r, i) => { const k = norm(r[Number(idCol) - 1]); if (k.length >= 6 && !(k in map)) map[k] = i + 1; }); }\n' +
+      '      rowsOf[tab] = map;\n' +
+      '    }\n' +
+      '    const r = rowsOf[tab][String(id)];\n' +
+      '    if (!r) { missing.push(id + " (" + tab + ")"); continue; }\n' +
+      '    if (r !== row) moved++;\n' +
+      '    ws.getCell(r - 1, Number(col) - 1).setValue(mark);\n' +
+      '    done++;\n' +
+      '  }\n' +
+      '  console.log(done + " marks written" + (moved ? ", " + moved + " of them in a row that had moved" : "") + (missing.length ? ". IDs not found: " + missing.join(", ") : "."));\n' +
+      '}\n';
+  }
   function uniSheetDialog(CC, totalOf) {
     const items = CC.items || [], NS = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
     const byId = {}; CC.rows.forEach(r => { byId[r.id] = r; });
@@ -5477,14 +5506,23 @@ const BOOT = null;
               (secN ? '<b>Attendance Section W1 to W' + secN + '</b> is filled from the section weeks (week 7, the midterm week, is left out). ' : '') + 'Choose what goes in the other columns:</p>' +
               '<div class="table-wrap im-cols"><table><thead><tr><th>Column in the university sheet</th><th>Filled with</th></tr></thead><tbody>' +
               keys.filter(k => !/^sec/.test(map[k.key]) && !/lecture/i.test(k.top)).map(k => '<tr><td><b>' + esc(k.top) + '</b>' + (k.sub ? ' &middot; ' + esc(k.sub) : '') + '</td><td><select class="in u-map" data-k="' + esc(k.key) + '">' + opt(k.key) + '</select></td></tr>').join('') + '</tbody></table></div>' +
-              '<label class="check" style="margin-top:12px"><input type="checkbox" id="urep"> Also replace cells that already have a different value (otherwise only empty cells are filled)</label><div class="err" id="ue"></div>';
+              (secN ? '<label class="check" style="margin-top:12px"><input type="checkbox" id="usec" checked> Fill Attendance Section too</label>' : '') +
+              '<label class="check" style="margin-top:8px"><input type="checkbox" id="urep"> Also replace cells that already have a different value (otherwise only empty cells are filled)</label>' +
+              '<p class="note">A done / not done item (like an assignment) is written the way the sheet writes it: if the sheet puts 5 for a done sheet, a tick on the site is written 5.</p><div class="err" id="ue"></div>';
             box.querySelectorAll('.u-map').forEach(sl => sl.onchange = () => { map[sl.dataset.k] = sl.value; });
             o.querySelector('#ugo').hidden = false;
           } catch (x) { err(errMsg(x)); }
         };
         o.querySelector('#ugo').onclick = async () => {
           const rep = o.querySelector('#urep').checked, b = o.querySelector('#ugo'); b.disabled = true;
-          let filled = 0, same = 0, kept = 0, students = 0; const missing = [], seen = {};
+          const doSec = !o.querySelector('#usec') || o.querySelector('#usec').checked;
+          /* a done / not done item is written as the sheet writes a done one: the most common value above 0 already in that column (else the item's mark) */
+          const doneVal = {};
+          sheets.forEach(sh => sh.cols.forEach(c => { const it = items.find(x => x.key === map[c.key]); if (!it || !it.check) return;
+            const cnt = doneVal[c.key] = doneVal[c.key] || {};
+            [...sh.doc.getElementsByTagName('row')].forEach(rw => { const rn = Number(rw.getAttribute('r')); if (rn <= sh.h + 1) return; const v = Number(txt(sh.cells[colName(c.cn) + rn]).trim()); if (v > 0) cnt[v] = (cnt[v] || 0) + 1; }); }));
+          const doneOf = (ck, it) => { const cnt = doneVal[ck] || {}, best = Object.keys(cnt).sort((a, b2) => cnt[b2] - cnt[a])[0]; return best ? Number(best) : Number(it.max); };
+          let filled = 0, same = 0, kept = 0, students = 0; const missing = [], seen = {}, changes = [];
           for (const sh of sheets) {
             const { doc, cells, h, idCol } = sh;
             const rowsEl = {}; [...doc.getElementsByTagName('row')].forEach(r => { rowsEl[r.getAttribute('r')] = r; });
@@ -5508,14 +5546,14 @@ const BOOT = null;
               sh.cols.forEach(c => {
                 const m = map[c.key]; if (!m || m === 'skip') return;
                 let v = null;
-                if (/^sec\d+$/.test(m)) { const n = Number(m.slice(3)), wk = n <= 6 ? n : n + 1, st = (r.weeks || [])[wk - 1]; v = st === 'P' || st === 'E' ? 1 : null; }
+                if (/^sec\d+$/.test(m)) { if (!doSec) return; const n = Number(m.slice(3)), wk = n <= 6 ? n : n + 1, st = (r.weeks || [])[wk - 1]; v = st === 'P' || st === 'E' ? 1 : null; }
                 else if (m === 'total') v = totalOf(r);
-                else v = r.scores[m] == null ? null : Number(r.scores[m]);
+                else { v = r.scores[m] == null ? null : Number(r.scores[m]); const it = items.find(x => x.key === m); if (v != null && it && it.check) v = v > 0 ? doneOf(c.key, it) : 0; }
                 if (v == null) return;
                 const ref = colName(c.cn) + rn, old = txt(cells[ref]).trim();
                 if (old !== '' && Number(old) === v) { same++; return; }
                 if (old !== '' && !rep) { kept++; return; }
-                if (setCell(ref, v)) filled++;
+                if (setCell(ref, v)) { filled++; changes.push([sh.name, rn, c.cn, idCol, id, v, (c.top + (c.sub ? ' ' + c.sub : '')).trim(), old]); }
               });
             });
             zip.file(sh.path, new XMLSerializer().serializeToString(doc));
@@ -5533,8 +5571,18 @@ const BOOT = null;
             (kept ? '<span class="warn"><b>' + kept + '</b> cells kept as they were (they had another value)</span>' : '') + (missing.length ? '<span class="bad"><b>' + missing.length + '</b> IDs in the sheet are not in the site</span>' : '') +
             (notInSheet ? '<span><b>' + notInSheet + '</b> students of the site are not in the sheet</span>' : '') + '</div>' +
             (missing.length ? '<p class="note">Not in the site: ' + missing.slice(0, 30).map(esc).join(', ') + (missing.length > 30 ? '...' : '') + '</p>' : '') +
-            '<p class="note">Downloaded: <b>' + esc(a.download) + '</b>. Open it in Excel and check a few students before you send it.</p>';
+            '<p class="note">Downloaded: <b>' + esc(a.download) + '</b>. Open it in Excel and check a few students before you send it.</p>' +
+            (changes.length ? '<p class="note">The original sheet is online and you cannot edit it? Its owner (or anyone who can edit it) opens it in Excel on the web, <b>Automate</b>, <b>New Script</b>, pastes this script and presses <b>Run</b>: it writes these ' + changes.length + ' cells, each one only after it finds the student\'s ID in that row.</p>' +
+              '<div class="row"><button class="btn" id="uscr" type="button">Copy the Excel script</button><button class="btn ghost" id="uscrd" type="button">Download the script</button><button class="btn ghost" id="uchg" type="button">Download the list of changes</button></div>' : '');
           b.hidden = true;
+          if (changes.length) {
+            const script = officeScript(CC.course, changes);
+            const save = (text, name, type) => { const u = document.createElement('a'); u.href = URL.createObjectURL(new Blob([text], { type: type })); u.download = name; document.body.appendChild(u); u.click(); u.remove(); };
+            o.querySelector('#uscr').onclick = () => copyText(script, 'Copied the script. In Excel on the web: Automate, New Script, paste, Run.');
+            o.querySelector('#uscrd').onclick = () => save(script, 'Tally Grades update - ' + CC.course + '.ts', 'text/plain');
+            o.querySelector('#uchg').onclick = () => save('\ufeff' + [['Sheet', 'Cell', 'ID', 'Column', 'Was', 'Now']].concat(changes.map(x => [x[0], colName(x[2]) + x[1], x[4], x[6], x[7], x[5]]))
+              .map(r => r.map(v => '"' + String(v).replace(/"/g, '""') + '"').join(',')).join('\r\n'), 'Tally Grades changes - ' + CC.course + '.csv', 'text/csv');
+          }
         };
       });
   }
