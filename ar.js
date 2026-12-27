@@ -426,6 +426,7 @@
     'Copy the Excel script': 'انسخ سكريبت Excel', 'Download the script': 'نزّل السكريبت', 'Download the list of changes': 'نزّل قائمة التعديلات',
     'Copied the script. In Excel on the web: Automate, New Script, paste, Run.': 'اتنسخ السكريبت. في Excel على الويب: Automate، ثم New Script، الصق، ثم Run.',
     'Only the students of the groups picked on the page: {}': 'طلبة الجروبات المختارة في الصفحة بس: {}',
+    'Replace only in these groups (empty cells are filled in every group; leave it empty to replace in all of them)': 'الاستبدال في الجروبات دي بس (الخانات الفاضية بتتملى في كل الجروبات؛ سيبيها فاضية عشان الاستبدال يبقى في الكل)',
     'Whole team': 'الفريق كله', 'row to give it to everyone, change any student after that. Marks save on their own.': 'لإعطائها للجميع، ثم غيّر درجة أي طالب بعد ذلك. الدرجات تُحفظ تلقائيًا.',
     'Each mark is saved in the student\'s own group, so it also shows on that group\'s grades page.': 'كل درجة تُحفظ في مجموعة الطالب نفسه، فتظهر أيضًا في صفحة درجات تلك المجموعة.',
     'No grade items yet. The admin adds them in the Courses tab (for example Project or Discussion).': 'لا توجد بنود درجات بعد. يضيفها المسؤول من تبويب «المواد» (مثل Project أو Discussion).',
