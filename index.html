@@ -40,7 +40,7 @@ try { if (localStorage.getItem('tg_theme') === 'light') document.documentElement
 try {
   if (localStorage.getItem('tg_lang') === 'ar') {
     document.documentElement.lang = 'ar'; document.documentElement.dir = 'rtl';
-    document.write('<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet"><script src="ar.js?v=9"><\/script>');
+    document.write('<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet"><script src="ar.js?v=10"><\/script>');
   }
 } catch (e) {}
 </script>
@@ -5414,16 +5414,19 @@ const BOOT = null;
   const colName = (n) => { let s = ''; while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; };
   /* an Office Script (Excel on the web, Automate): writes each changed cell of the university sheet, after checking the student's ID on that row (or finding the row by ID) */
   function officeScript(course, changes) {
-    const data = JSON.stringify(changes.map(x => [x[0], x[1], x[2], x[3], x[4], x[5]]));
+    const data = JSON.stringify(changes.map(x => [x[0], x[1], x[2], x[3], x[4], x[5], x[7]]));
     return '// ' + course + ': ' + changes.length + ' marks from Tally Grades. Excel on the web: Automate, New Script, paste this, Run.\n' +
       '// Each mark is written only in the row of its student (found by ID), so a sorted or moved row is still right.\n' +
+      '// A cell is written only if it still holds what it had in the copy you uploaded: if anyone changed it since, it is left as it is and listed.\n' +
+      '// It deletes nothing and touches no other cell.\n' +
       'function main(workbook: ExcelScript.Workbook) {\n' +
-      '  // [sheet, row, column, ID column, ID, mark]\n' +
+      '  // [sheet, row, column, ID column, ID, new mark, what the cell had in your copy]\n' +
       '  const C: (string | number)[][] = ' + data + ';\n' +
       '  const norm = (v: string | number | boolean) => String(v).replace(/\\.0+$/, "").replace(/\\D/g, "");\n' +
       '  const rowsOf: { [tab: string]: { [id: string]: number } } = {};\n' +
-      '  let done = 0, moved = 0; const missing: string[] = [];\n' +
-      '  for (const [tab, row, col, idCol, id, mark] of C) {\n' +
+      '  let done = 0, moved = 0; const missing: string[] = [], changed: string[] = [];\n' +
+      '  const same = (a: string | number | boolean, b: string | number) => { const x = String(a).trim(), y = String(b).trim(); return x === y || (x !== "" && y !== "" && Number(x) === Number(y)); };\n' +
+      '  for (const [tab, row, col, idCol, id, mark, was] of C) {\n' +
       '    const ws = workbook.getWorksheet(String(tab));\n' +
       '    if (!ws) { missing.push(id + " (no sheet " + tab + ")"); continue; }\n' +
       '    if (!rowsOf[tab]) {\n' +
@@ -5434,16 +5437,21 @@ const BOOT = null;
       '    }\n' +
       '    const r = rowsOf[tab][String(id)];\n' +
       '    if (!r) { missing.push(id + " (" + tab + ")"); continue; }\n' +
+      '    const cell = ws.getCell(r - 1, Number(col) - 1);\n' +
+      '    if (!same(cell.getValue(), was)) { changed.push(tab + " " + cell.getAddress().split("!").pop() + " (" + id + ")"); continue; }\n' +
       '    if (r !== row) moved++;\n' +
-      '    ws.getCell(r - 1, Number(col) - 1).setValue(mark);\n' +
+      '    cell.setValue(mark);\n' +
       '    done++;\n' +
       '  }\n' +
-      '  console.log(done + " marks written" + (moved ? ", " + moved + " of them in a row that had moved" : "") + (missing.length ? ". IDs not found: " + missing.join(", ") : "."));\n' +
+      '  console.log(done + " marks written" + (moved ? ", " + moved + " of them in a row that had moved" : "") + ".");\n' +
+      '  if (changed.length) console.log(changed.length + " left as they are, someone changed them after your copy: " + changed.join(", "));\n' +
+      '  if (missing.length) console.log("IDs not found: " + missing.join(", "));\n' +
       '}\n';
   }
-  function uniSheetDialog(CC, totalOf) {
+  function uniSheetDialog(CC, totalOf, groups) {
     const items = CC.items || [], NS = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
     const byId = {}; CC.rows.forEach(r => { byId[r.id] = r; });
+    const allG = [...new Set(CC.rows.map(r => r.group))], someG = groups && groups.length && groups.length < allG.length;
     let zip = null, fname = '', shared = [], sheets = [], keys = [], map = {};
     const xml = (t) => new DOMParser().parseFromString(t, 'application/xml');
     const txt = (c) => { if (!c) return ''; const t = c.getAttribute('t'), v = c.getElementsByTagName('v')[0];
@@ -5506,7 +5514,8 @@ const BOOT = null;
               (secN ? '<b>Attendance Section W1 to W' + secN + '</b> is filled from the section weeks (week 7, the midterm week, is left out). ' : '') + 'Choose what goes in the other columns:</p>' +
               '<div class="table-wrap im-cols"><table><thead><tr><th>Column in the university sheet</th><th>Filled with</th></tr></thead><tbody>' +
               keys.filter(k => !/^sec/.test(map[k.key]) && !/lecture/i.test(k.top)).map(k => '<tr><td><b>' + esc(k.top) + '</b>' + (k.sub ? ' &middot; ' + esc(k.sub) : '') + '</td><td><select class="in u-map" data-k="' + esc(k.key) + '">' + opt(k.key) + '</select></td></tr>').join('') + '</tbody></table></div>' +
-              (secN ? '<label class="check" style="margin-top:12px"><input type="checkbox" id="usec" checked> Fill Attendance Section too</label>' : '') +
+              (someG ? '<label class="check" style="margin-top:12px"><input type="checkbox" id="uonly" checked> Only the students of the groups picked on the page: ' + esc(groups.slice().sort().join(', ')) + '</label>' : '') +
+              (secN ? '<label class="check" style="margin-top:8px"><input type="checkbox" id="usec"> Fill Attendance Section too</label>' : '') +
               '<label class="check" style="margin-top:8px"><input type="checkbox" id="urep"> Also replace cells that already have a different value (otherwise only empty cells are filled)</label>' +
               '<p class="note">A done / not done item (like an assignment) is written the way the sheet writes it: if the sheet puts 5 for a done sheet, a tick on the site is written 5.</p><div class="err" id="ue"></div>';
             box.querySelectorAll('.u-map').forEach(sl => sl.onchange = () => { map[sl.dataset.k] = sl.value; });
@@ -5515,7 +5524,8 @@ const BOOT = null;
         };
         o.querySelector('#ugo').onclick = async () => {
           const rep = o.querySelector('#urep').checked, b = o.querySelector('#ugo'); b.disabled = true;
-          const doSec = !o.querySelector('#usec') || o.querySelector('#usec').checked;
+          const doSec = !!o.querySelector('#usec') && o.querySelector('#usec').checked;
+          const only = someG && o.querySelector('#uonly') && o.querySelector('#uonly').checked ? new Set(groups) : null;
           /* a done / not done item is written as the sheet writes a done one: the most common value above 0 already in that column (else the item's mark) */
           const doneVal = {};
           sheets.forEach(sh => sh.cols.forEach(c => { const it = items.find(x => x.key === map[c.key]); if (!it || !it.check) return;
@@ -5542,6 +5552,7 @@ const BOOT = null;
             Object.keys(rowsEl).map(Number).filter(r => r > h + 1).forEach(rn => {
               const id = txt(cells[colName(idCol) + rn]).replace(/\D/g, ''); if (id.length < 6) return;
               const r = byId[id]; if (!r) { missing.push(id + ' (' + sh.name + ')'); return; }
+              if (only && !only.has(r.group)) { seen[id] = 1; return; }
               students++; seen[id] = 1;
               sh.cols.forEach(c => {
                 const m = map[c.key]; if (!m || m === 'skip') return;
@@ -5903,7 +5914,7 @@ const BOOT = null;
       const vis = () => shown().filter(r => !(q && (r.name + ' ' + r.id).toLowerCase().indexOf(q) < 0));
       $('cpsec').onclick = () => copyText(vis().map(r => (r.section || []).map(v => Number(v) === 1 ? 1 : '').join('\t')).join('\n'), 'Copied W1 to W12 of ' + vis().length + ' students. In Excel: first student\'s W1 cell, Paste Special, tick Skip blanks.');
       $('cpgr').onclick = () => copyText(vis().map(r => its().map(it => { const v = val(r, it.key); return v; }).join('\t')).join('\n'), 'Copied the ' + its().length + ' mark columns shown, in the same student order.');
-      $('cpuni').onclick = () => uniSheetDialog(C(), totalOf);
+      $('cpuni').onclick = () => uniSheetDialog(C(), totalOf, picked.slice());
       $('cpall').onclick = () => {
         const IT2 = its(), CC2 = C();
         const head = ['Student Name', 'ID', 'Group', 'Attendance %'].concat(CC2.attendanceMax ? ['Attendance /' + CC2.attendanceMax] : [], IT2.map(it => it.item + ' /' + it.max), ['Total /' + maxOf()]);
