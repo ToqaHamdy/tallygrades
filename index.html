@@ -5455,7 +5455,14 @@ const BOOT = null;
   }
   function uniSheetDialog(CC, totalOf, groups, mine) {
     const items = CC.items || [], NS = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
-    const byId = {}; CC.rows.forEach(r => { byId[r.id] = r; });
+    /* a student listed in two groups on the site (moved between groups): one entry, with every mark found in any of their rows */
+    const byId = {}; CC.rows.forEach(r => {
+      const o = byId[r.id]; if (!o) { byId[r.id] = r; return; }
+      const m = Object.assign({}, o, { scores: Object.assign({}, o.scores), by: Object.assign({}, o.by || {}), weeks: (o.weeks || []).slice() });
+      Object.keys(r.scores || {}).forEach(k => { if (m.scores[k] == null && r.scores[k] != null) { m.scores[k] = r.scores[k]; if (r.by && r.by[k]) m.by[k] = r.by[k]; } });
+      (r.weeks || []).forEach((w, i) => { if (w === 'P' || w === 'E') m.weeks[i] = w; });
+      byId[r.id] = m;
+    });
     const allG = [...new Set(CC.rows.map(r => r.group))], someG = groups && groups.length && groups.length < allG.length;
     let zip = null, fname = '', shared = [], sheets = [], keys = [], map = {};
     const xml = (t) => new DOMParser().parseFromString(t, 'application/xml');
