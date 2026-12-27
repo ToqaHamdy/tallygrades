@@ -40,7 +40,7 @@ try { if (localStorage.getItem('tg_theme') === 'light') document.documentElement
 try {
   if (localStorage.getItem('tg_lang') === 'ar') {
     document.documentElement.lang = 'ar'; document.documentElement.dir = 'rtl';
-    document.write('<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet"><script src="ar.js?v=6"><\/script>');
+    document.write('<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet"><script src="ar.js?v=7"><\/script>');
   }
 } catch (e) {}
 </script>
@@ -268,6 +268,7 @@ try {
   .ckcell input:active + span { transform: scale(.9); }
   .ckall { display: block; margin: 4px auto 0; border: 1px solid var(--line); background: var(--card2); color: var(--muted); border-radius: 999px; padding: 1px 9px; font: inherit; font-size: 11px; cursor: pointer; text-transform: none; letter-spacing: 0; }
   .ckall:hover { color: var(--text); border-color: var(--ok); }
+  .ckall.on { color: var(--accent); border-color: var(--accent); font-weight: 600; }
   .mk-chips .mk-aw { flex: 0 0 auto; width: auto; min-width: 150px; max-width: 260px; padding-top: 8px; padding-bottom: 8px; } .mk-awn { margin: 0; font-size: 13px; flex: 1 1 220px; }
   .gb th.gb-att, .gb td.gb-att { background: color-mix(in srgb, var(--ok) 6%, transparent); }
   .ckit-l { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); white-space: nowrap; }
@@ -5730,6 +5731,13 @@ const BOOT = null;
     setCourse(course);
     if (wantGroup && groupsOf().indexOf(wantGroup) >= 0) { picked = [wantGroup]; store.set('tg_mk_groups_' + course, JSON.stringify(picked)); }
     const val = (r, key) => { const k = course + '|' + r.id + '|' + r.group + '|' + key; return k in dirty ? dirty[k] : (r.scores[key] == null ? '' : String(r.scores[key])); };
+    /* "out of": a quiz corrected out of 20 is typed out of 20 and saved out of the item's max (17 of 20 saves 4.25 of 5); kept per course on this device */
+    const scGet = () => { try { return JSON.parse(store.get('tg_scale_' + course) || '{}') || {}; } catch (e) { return {}; } };
+    const scOf = (it) => { const n = Number(scGet()[it.key]); return it && !it.check && n > 0 && n !== Number(it.max) ? n : 0; };
+    const r2 = (x) => Math.round(x * 100) / 100;
+    const scShow = (it, v) => { const n = scOf(it); return !n || v === '' || isNaN(Number(v)) ? v : String(r2(Number(v) * n / Number(it.max))); };
+    const scHead = (it) => { const h = itemHead(it), n = scOf(it); if (it.check) return h;
+      return h.replace('</small>', (n ? ', typed out of ' + n : '') + '</small>').replace(/<\/th>$/, '<button type="button" class="ckall mk-sc' + (n ? ' on' : '') + '" data-sc="' + esc(it.key) + '" title="Type the marks out of another number, they are divided to be out of ' + it.max + '">' + (n ? '/' + n : 'out of&hellip;') + '</button></th>'); };
     const saveKeys = () => store.set('tg_gb_cols_' + course, JSON.stringify(keys));
     /* the total of a row as it is now on screen: the attendance mark plus every mark, typed ones included */
     const totalOf = (r) => { let t = r.attGrade === '' || r.attGrade == null ? 0 : Number(r.attGrade); C().items.forEach(it => { const v = val(r, it.key); if (v !== '' && !isNaN(Number(v))) t += Number(v); }); return Math.round(t * 100) / 100; };
@@ -5779,11 +5787,11 @@ const BOOT = null;
         '<p class="mk-stat"><b>' + rows.length + '</b> students &middot; average total <b id="gbavg">' + avg + '</b> of ' + mx + (hidden ? ' &middot; ' + hidden + (hidden === 1 ? ' column' : ' columns') + ' hidden' : '') + '</p>' +
         '<div class="table-wrap gb-wrap"><table class="mk-table gb"><thead><tr><th>#</th><th class="gb-name">Student</th><th>Group</th><th class="num">Attendance</th>' +
           (AW ? '<th class="num gb-att">' + esc(wl(AW)) + '<small>present</small><button type="button" class="ckall" id="awall" title="Tick or untick everyone shown">all</button></th>' : '') + (CC.attendanceMax ? '<th class="num">Att.<small>out of ' + CC.attendanceMax + '</small></th>' : '') +
-          IT.map(it => itemHead(it)).join('') + '<th class="num gb-tot">Total<small>out of ' + mx + '</small></th></tr></thead><tbody>' +
+          IT.map(it => scHead(it)).join('') + '<th class="num gb-tot">Total<small>out of ' + mx + '</small></th></tr></thead><tbody>' +
           (rows.length ? rows.map((r, i) => '<tr data-q="' + esc((r.name + ' ' + r.id).toLowerCase()) + '" data-id="' + esc(r.id) + '"' + (q && (r.name + ' ' + r.id).toLowerCase().indexOf(q) < 0 ? ' hidden' : '') + '><td>' + (i + 1) + '</td>' +
             '<td class="gb-name">' + stuLink(course, r.id, r.name) + '<small class="gb-id">' + esc(r.id) + '</small></td><td>' + esc(r.group) + '</td>' +
             '<td class="num"><span class="gb-pct ' + lv(r.pct) + '" data-pct="' + CC.rows.indexOf(r) + '">' + (r.pct === '' || r.pct == null ? '&ndash;' : Math.round(r.pct * 100) + '%') + '</span></td>' + (AW ? attCell(r) : '') + (CC.attendanceMax ? '<td class="num gb-ro" data-att="' + CC.rows.indexOf(r) + '">' + (r.attGrade === '' || r.attGrade == null ? '&ndash;' : esc(String(r.attGrade))) + '</td>' : '') +
-            IT.map(it => '<td class="num">' + markCell(it, (course + '|' + r.id + '|' + r.group + '|' + it.key) in dirty ? 'dirty' : '', val(r, it.key), 'data-i="' + CC.rows.indexOf(r) + '" data-k="' + esc(it.key) + '" aria-label="' + esc(it.item + ', ' + r.name) + '"') + byTag(r, it.key) + '</td>').join('') +
+            IT.map(it => '<td class="num">' + markCell(scOf(it) ? Object.assign({}, it, { max: scOf(it) }) : it, (course + '|' + r.id + '|' + r.group + '|' + it.key) in dirty ? 'dirty' : '', scShow(it, val(r, it.key)), 'data-i="' + CC.rows.indexOf(r) + '" data-k="' + esc(it.key) + '" aria-label="' + esc(it.item + ', ' + r.name) + '"') + byTag(r, it.key) + '</td>').join('') +
             '<td class="num gb-tot"><b data-tot="' + CC.rows.indexOf(r) + '">' + tots[i] + '</b></td></tr>').join('')
             : '<tr><td colspan="' + (6 + IT.length + (AW ? 1 : 0)) + '" style="color:var(--muted);padding:20px">Pick at least one group.</td></tr>') + '</tbody></table></div>' +
         '<div class="savebar" id="sbar"><span id="st"></span><button class="btn" id="save" type="button" disabled>Save</button></div>';
@@ -5823,8 +5831,9 @@ const BOOT = null;
     }
     function setMark(inp, raw) {
       const key = inp.dataset.k, it = C().items.find(x => x.key === key), r = C().rows[inp.dataset.i], k = course + '|' + r.id + '|' + r.group + '|' + key, orig = r.scores[key] == null ? '' : String(r.scores[key]);
-      const n = Number(raw); inp.classList.toggle('bad', raw !== '' && (isNaN(n) || n < 0 || n > Number(it.max)));
-      if (raw === orig) delete dirty[k]; else dirty[k] = raw;
+      const sn = scOf(it), n = Number(raw); inp.classList.toggle('bad', raw !== '' && (isNaN(n) || n < 0 || n > Number(sn || it.max)));
+      const v = sn && raw !== '' && !isNaN(n) ? String(r2(n * Number(it.max) / sn)) : raw;
+      if (v === orig || (v !== '' && orig !== '' && Number(v) === Number(orig))) delete dirty[k]; else dirty[k] = v;
       inp.classList.toggle('dirty', k in dirty); status(); saver.kick();
       const tb = $('mkb').querySelector('[data-tot="' + inp.dataset.i + '"]'); if (tb) tb.textContent = totalOf(r);
       const ts = shown().map(totalOf); if ($('gbavg')) $('gbavg').textContent = ts.length ? Math.round(ts.reduce((a, b) => a + b, 0) / ts.length * 10) / 10 : 0;
@@ -5891,9 +5900,23 @@ const BOOT = null;
         if (inp.type === 'checkbox') { inp.checked = true; inp.oninput(); $('mkid').focus(); } else { inp.focus(); inp.select(); }
       };
       /* "all" above a done / not done column: tick it for every student shown, or untick it if they are all ticked */
-      box.querySelectorAll('.ckall').forEach(b => b.onclick = () => {
+      box.querySelectorAll('.ckall[data-ck]').forEach(b => b.onclick = () => {
         const cs = [...box.querySelectorAll('.mk-table tr:not([hidden]) .ck[data-k="' + CSS.escape(b.dataset.ck) + '"]')], on = !cs.every(x => x.checked);
         cs.forEach(x => { if (x.checked !== on) { x.checked = on; x.oninput(); } });
+      });
+      /* "out of…" above a mark column: type that column out of another number (20 for a quiz corrected out of 20) */
+      box.querySelectorAll('[data-sc]').forEach(b => b.onclick = async () => {
+        const it = C().items.find(x => x.key === b.dataset.sc); if (!it) return;
+        const ar = document.documentElement.dir === 'rtl', cur = scOf(it);
+        const a = prompt(ar ? 'تكتبي درجات ' + it.item + ' من كام؟ (مثلًا 20). كل درجة هتتقسم وتتحفظ من ' + it.max + '. سيبيها فاضية عشان تكتبي من ' + it.max + ' عادي.'
+                            : 'Type the marks of ' + it.item + ' out of what? (for example 20). Each mark is divided and saved out of ' + it.max + '. Leave it empty to type out of ' + it.max + ' again.', cur ? String(cur) : '20');
+        if (a === null) return;
+        const t = String(a).trim().replace(',', '.'), n = Number(t);
+        if (t !== '' && !(n > 0)) { toast(ar ? 'اكتبي رقم أكبر من صفر.' : 'Type a number above 0.'); return; }
+        if (unsaved()) await saver.flush();
+        const sc = scGet(); if (t === '' || n === Number(it.max)) delete sc[it.key]; else sc[it.key] = n;
+        store.set('tg_scale_' + course, JSON.stringify(sc)); draw();
+        toast(sc[it.key] ? (ar ? 'اكتبي ' + it.item + ' من ' + n + '، وهتتحفظ من ' + it.max + '.' : 'Type ' + it.item + ' out of ' + n + '. It is saved out of ' + it.max + '.') : (ar ? it.item + ' رجعت من ' + it.max + '.' : it.item + ' is typed out of ' + it.max + ' again.'));
       });
       box.querySelectorAll('.gb-mlist button').forEach(x => x.addEventListener('click', () => { const d = x.closest('details'); if (d) d.open = false; }));
       $('mkimp').onclick = () => importMarksDialog(C(), async () => { try { data = await api('askData', PIN); const nc = data.courses.find(x => x.course === course); if (nc) Object.assign(C(), nc); SEARCH_AT = 0; } catch (e) {} if ($('mk')) draw(); });
