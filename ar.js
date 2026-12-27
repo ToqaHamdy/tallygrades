@@ -419,6 +419,8 @@
     'Remove from the team': 'شيله من الفريق', 'Remove {} from the team': 'شيل {} من الفريق', '{} is out of team {}.': 'تم شيل {1} من فريق {2}.',
     '{} added to team {} (moved from team {}).': 'تمت إضافة {1} لفريق {2} (اتنقل من فريق {3}).', '{} added to team {}.': 'تمت إضافة {1} لفريق {2}.',
     '{} is already in this team.': '{} موجود في الفريق ده بالفعل.', 'No student with ID {} in this course.': 'مفيش طالب برقم {} في المادة دي.', 'This student is not in the team.': 'الطالب ده مش في الفريق.',
+    'out of…': 'من كام…', 'out of {}, typed out of {}': 'من {1}، بتتكتب من {2}', 'Type the marks out of another number, they are divided to be out of {}': 'اكتبي الدرجات من رقم تاني، وهتتقسم وتتحفظ من {}',
+    'Type {} out of {}. It is saved out of {}.': 'اكتبي {1} من {2}، وهتتحفظ من {3}.', '{} is typed out of {} again.': '{1} رجعت من {2}.',
     'Whole team': 'الفريق كله', 'row to give it to everyone, change any student after that. Marks save on their own.': 'لإعطائها للجميع، ثم غيّر درجة أي طالب بعد ذلك. الدرجات تُحفظ تلقائيًا.',
     'Each mark is saved in the student\'s own group, so it also shows on that group\'s grades page.': 'كل درجة تُحفظ في مجموعة الطالب نفسه، فتظهر أيضًا في صفحة درجات تلك المجموعة.',
     'No grade items yet. The admin adds them in the Courses tab (for example Project or Discussion).': 'لا توجد بنود درجات بعد. يضيفها المسؤول من تبويب «المواد» (مثل Project أو Discussion).',
