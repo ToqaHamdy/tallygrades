@@ -40,7 +40,7 @@ try { if (localStorage.getItem('tg_theme') === 'light') document.documentElement
 try {
   if (localStorage.getItem('tg_lang') === 'ar') {
     document.documentElement.lang = 'ar'; document.documentElement.dir = 'rtl';
-    document.write('<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet"><script src="ar.js?v=7"><\/script>');
+    document.write('<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet"><script src="ar.js?v=8"><\/script>');
   }
 } catch (e) {}
 </script>
@@ -5477,13 +5477,22 @@ const BOOT = null;
               (secN ? '<b>Attendance Section W1 to W' + secN + '</b> is filled from the section weeks (week 7, the midterm week, is left out). ' : '') + 'Choose what goes in the other columns:</p>' +
               '<div class="table-wrap im-cols"><table><thead><tr><th>Column in the university sheet</th><th>Filled with</th></tr></thead><tbody>' +
               keys.filter(k => !/^sec/.test(map[k.key]) && !/lecture/i.test(k.top)).map(k => '<tr><td><b>' + esc(k.top) + '</b>' + (k.sub ? ' &middot; ' + esc(k.sub) : '') + '</td><td><select class="in u-map" data-k="' + esc(k.key) + '">' + opt(k.key) + '</select></td></tr>').join('') + '</tbody></table></div>' +
-              '<label class="check" style="margin-top:12px"><input type="checkbox" id="urep"> Also replace cells that already have a different value (otherwise only empty cells are filled)</label><div class="err" id="ue"></div>';
+              (secN ? '<label class="check" style="margin-top:12px"><input type="checkbox" id="usec" checked> Fill Attendance Section too</label>' : '') +
+              '<label class="check" style="margin-top:8px"><input type="checkbox" id="urep"> Also replace cells that already have a different value (otherwise only empty cells are filled)</label>' +
+              '<p class="note">A done / not done item (like an assignment) is written the way the sheet writes it: if the sheet puts 5 for a done sheet, a tick on the site is written 5.</p><div class="err" id="ue"></div>';
             box.querySelectorAll('.u-map').forEach(sl => sl.onchange = () => { map[sl.dataset.k] = sl.value; });
             o.querySelector('#ugo').hidden = false;
           } catch (x) { err(errMsg(x)); }
         };
         o.querySelector('#ugo').onclick = async () => {
           const rep = o.querySelector('#urep').checked, b = o.querySelector('#ugo'); b.disabled = true;
+          const doSec = !o.querySelector('#usec') || o.querySelector('#usec').checked;
+          /* a done / not done item is written as the sheet writes a done one: the most common value above 0 already in that column (else the item's mark) */
+          const doneVal = {};
+          sheets.forEach(sh => sh.cols.forEach(c => { const it = items.find(x => x.key === map[c.key]); if (!it || !it.check) return;
+            const cnt = doneVal[c.key] = doneVal[c.key] || {};
+            [...sh.doc.getElementsByTagName('row')].forEach(rw => { const rn = Number(rw.getAttribute('r')); if (rn <= sh.h + 1) return; const v = Number(txt(sh.cells[colName(c.cn) + rn]).trim()); if (v > 0) cnt[v] = (cnt[v] || 0) + 1; }); }));
+          const doneOf = (ck, it) => { const cnt = doneVal[ck] || {}, best = Object.keys(cnt).sort((a, b2) => cnt[b2] - cnt[a])[0]; return best ? Number(best) : Number(it.max); };
           let filled = 0, same = 0, kept = 0, students = 0; const missing = [], seen = {};
           for (const sh of sheets) {
             const { doc, cells, h, idCol } = sh;
@@ -5508,9 +5517,9 @@ const BOOT = null;
               sh.cols.forEach(c => {
                 const m = map[c.key]; if (!m || m === 'skip') return;
                 let v = null;
-                if (/^sec\d+$/.test(m)) { const n = Number(m.slice(3)), wk = n <= 6 ? n : n + 1, st = (r.weeks || [])[wk - 1]; v = st === 'P' || st === 'E' ? 1 : null; }
+                if (/^sec\d+$/.test(m)) { if (!doSec) return; const n = Number(m.slice(3)), wk = n <= 6 ? n : n + 1, st = (r.weeks || [])[wk - 1]; v = st === 'P' || st === 'E' ? 1 : null; }
                 else if (m === 'total') v = totalOf(r);
-                else v = r.scores[m] == null ? null : Number(r.scores[m]);
+                else { v = r.scores[m] == null ? null : Number(r.scores[m]); const it = items.find(x => x.key === m); if (v != null && it && it.check) v = v > 0 ? doneOf(c.key, it) : 0; }
                 if (v == null) return;
                 const ref = colName(c.cn) + rn, old = txt(cells[ref]).trim();
                 if (old !== '' && Number(old) === v) { same++; return; }

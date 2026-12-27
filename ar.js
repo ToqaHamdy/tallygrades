@@ -421,6 +421,8 @@
     '{} is already in this team.': '{} موجود في الفريق ده بالفعل.', 'No student with ID {} in this course.': 'مفيش طالب برقم {} في المادة دي.', 'This student is not in the team.': 'الطالب ده مش في الفريق.',
     'out of…': 'من كام…', 'out of {}, typed out of {}': 'من {1}، بتتكتب من {2}', 'Type the marks out of another number, they are divided to be out of {}': 'اكتبي الدرجات من رقم تاني، وهتتقسم وتتحفظ من {}',
     'Type {} out of {}. It is saved out of {}.': 'اكتبي {1} من {2}، وهتتحفظ من {3}.', '{} is typed out of {} again.': '{1} رجعت من {2}.',
+    'Fill Attendance Section too': 'املأ حضور السكشن كمان',
+    'A done / not done item (like an assignment) is written the way the sheet writes it: if the sheet puts 5 for a done sheet, a tick on the site is written 5.': 'البند اللي بيتعلّم عليه (زي الاسايمنت) بيتكتب بنفس طريقة الشيت: لو الشيت بيكتب 5 للشيت المتسلّم، العلامة على الموقع بتتكتب 5.',
     'Whole team': 'الفريق كله', 'row to give it to everyone, change any student after that. Marks save on their own.': 'لإعطائها للجميع، ثم غيّر درجة أي طالب بعد ذلك. الدرجات تُحفظ تلقائيًا.',
     'Each mark is saved in the student\'s own group, so it also shows on that group\'s grades page.': 'كل درجة تُحفظ في مجموعة الطالب نفسه، فتظهر أيضًا في صفحة درجات تلك المجموعة.',
     'No grade items yet. The admin adds them in the Courses tab (for example Project or Discussion).': 'لا توجد بنود درجات بعد. يضيفها المسؤول من تبويب «المواد» (مثل Project أو Discussion).',
