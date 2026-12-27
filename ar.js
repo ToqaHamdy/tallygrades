@@ -426,6 +426,8 @@
     'Copy the Excel script': 'انسخ سكريبت Excel', 'Download the script': 'نزّل السكريبت', 'Download the list of changes': 'نزّل قائمة التعديلات',
     'Copied the script. In Excel on the web: Automate, New Script, paste, Run.': 'اتنسخ السكريبت. في Excel على الويب: Automate، ثم New Script، الصق، ثم Run.',
     'Only the students of the groups picked on the page: {}': 'طلبة الجروبات المختارة في الصفحة بس: {}',
+    'Only marks entered on the site by (names, separated by commas; a part of a name is enough; leave it empty for every mark)': 'الدرجات اللي رصدها على الموقع بس (أسامي بينها فاصلة، وجزء من الاسم كفاية؛ سيبيها فاضية لكل الدرجات)',
+    'A mark that came from the university sheet itself (University sheet) is never written back. Whatever the group of the student, a mark entered by these names is written.': 'الدرجة اللي جت من شيت الجامعة نفسه (University sheet) عمرها ما بتترجع تتكتب. وأي درجة رصدها الأسامي دي بتتكتب، مهما كان جروب الطالب.',
     'Whole team': 'الفريق كله', 'row to give it to everyone, change any student after that. Marks save on their own.': 'لإعطائها للجميع، ثم غيّر درجة أي طالب بعد ذلك. الدرجات تُحفظ تلقائيًا.',
     'Each mark is saved in the student\'s own group, so it also shows on that group\'s grades page.': 'كل درجة تُحفظ في مجموعة الطالب نفسه، فتظهر أيضًا في صفحة درجات تلك المجموعة.',
     'No grade items yet. The admin adds them in the Courses tab (for example Project or Discussion).': 'لا توجد بنود درجات بعد. يضيفها المسؤول من تبويب «المواد» (مثل Project أو Discussion).',
