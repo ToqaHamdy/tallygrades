@@ -3744,7 +3744,14 @@ const BOOT = null;
     saveScores: ['save_scores', ['p_pin', 'p_course', 'p_group', 'p_changes']], finalExport: ['final_export', ['p_pin']], importAttendance: ['import_attendance', ['p_pin', 'p_course', 'p_rows']],
     teamView: ['team_view', ['p_pin', 'p_course', 'p_num']], saveTeamScores: ['save_team_scores', ['p_pin', 'p_course', 'p_num', 'p_changes']], teamAdd: ['team_add_member', ['p_pin', 'p_course', 'p_num', 'p_id']], teamRemove: ['team_remove_member', ['p_pin', 'p_course', 'p_num', 'p_id']], exportAll: ['export_all', ['p_pin']], changeHistory: ['change_history', ['p_pin', 'p_course', 'p_group']], studentProfile: ['student_profile', ['p_pin', 'p_course', 'p_id']], setGeminiKey: ['set_gemini_key', ['p_pin', 'p_key']], geminiKey: ['gemini_key', ['p_pin']], taActivity: ['ta_activity', ['p_pin', 'p_ta']], addStudent: ['add_student', ['p_pin', 'p_course', 'p_group', 'p_name', 'p_id']], removeStudent: ['remove_student', ['p_pin', 'p_course', 'p_group', 'p_id']]
   };
+  /* true: the student side (check-in, the student's page, Find a TA) is closed from here, with no database change; false: open */
+  const STUDENTS_CLOSED = true;
   async function api(fn, ...args) {
+    if (STUDENTS_CLOSED) {
+      if (fn === 'studentInfo') return { open: false, closed: true };
+      if (fn === 'studentStatus' || fn === 'taSchedules') return { ok: false, closed: true };
+      if (fn === 'checkIn' || fn === 'registerPhone') throw new Error('Tally Grades is closed for students for now.');
+    }
     const [name, params] = RPC[fn];
     const body = {};
     params.forEach((p, i) => { if (args[i] !== undefined) body[p] = args[i]; });
