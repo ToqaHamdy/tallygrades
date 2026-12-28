@@ -315,9 +315,27 @@ begin
 end $$;
 
 -- ---------------------------------------------------------------- student API
+-- the admin can close the student side of the site (check-in, the student's own page, Find a TA) until it is opened again
+create or replace function tg.students_closed() returns boolean language sql stable as $$
+  select exists (select 1 from tg.settings where key = 'Students closed' and value = '1') $$;
+create or replace function public.set_students_closed(p_pin text, p_closed boolean) returns jsonb language plpgsql security definer set search_path = tg, public, extensions as $$
+declare me tg.staff := tg.admin(p_pin);
+begin
+  if coalesce(p_closed, false) then insert into tg.settings (key, value) values ('Students closed', '1') on conflict (key) do update set value = '1';
+  else delete from tg.settings where key = 'Students closed'; end if;
+  perform tg.note('', '', case when coalesce(p_closed, false) then 'Closed the site for students' else 'Opened the site for students again' end, me.name);
+  return jsonb_build_object('closed', tg.students_closed());
+end $$;
+create or replace function public.students_closed(p_pin text) returns jsonb language plpgsql security definer set search_path = tg, public, extensions as $$
+declare me tg.staff := tg.who(p_pin);
+begin
+  return jsonb_build_object('closed', tg.students_closed());
+end $$;
+
 create or replace function public.student_info(p_session text) returns jsonb language plpgsql security definer set search_path = tg, public, extensions as $$
 declare s tg.sessions := tg.finalize(coalesce(p_session, ''));
 begin
+  if tg.students_closed() then return jsonb_build_object('open', false, 'closed', true); end if;
   if not tg.is_live(s) then return jsonb_build_object('open', false); end if;
   return jsonb_build_object('open', true, 'session', s.id, 'course', s.course, 'group', array_to_string(tg.sgroups(s), ' + '), 'weekLabel', tg.week_label(s.week), 'strict', s.strict_mode, 'ta', s.ta);
 end $$;
@@ -327,6 +345,7 @@ declare
   v_id text := tg.norm_id(p->>'id'); v_dev text := left(regexp_replace(coalesce(p->>'device', ''), '[^\w-]', '', 'g'), 80);
   s tg.sessions; st tg.students; guest boolean := false; prev timestamptz; owner_id text; own tg.devices; note text := ''; v_now timestamptz := now();
 begin
+  if tg.students_closed() then raise exception 'The site is closed for students for now.'; end if;
   select * into s from tg.sessions where id = coalesce(p->>'session', '');
   if not tg.is_live(s) then return tg.res('err', 'Check-in is closed', 'Ask your TA to open it, then scan the QR code again.'); end if;
   if v_id = '' then return tg.res('err', 'Type your ID', 'Write your student ID, then press Check in.'); end if;
@@ -379,6 +398,7 @@ end $$;
 create or replace function public.register_phone(p jsonb) returns jsonb language plpgsql security definer set search_path = tg, public, extensions as $$
 declare v_id text := tg.norm_id(p->>'id'); v_dev text := left(regexp_replace(coalesce(p->>'device', ''), '[^\w-]', '', 'g'), 80); st tg.students; own tg.devices; groups jsonb;
 begin
+  if tg.students_closed() then return tg.res('err', 'Closed for now', 'The site is closed for students for now.'); end if;
   if v_id = '' then return tg.res('err', 'Type your ID', 'Write your student ID, then press Register.'); end if;
   select * into st from tg.students where sid = v_id order by ord limit 1;
   if not found then return tg.res('err', 'ID not found', v_id || ' is not on any group list. Check the number, or tell your TA.'); end if;
@@ -428,6 +448,7 @@ create or replace function tg.student_history(c text, v_sid text, n int default 
 create or replace function public.student_status(p jsonb) returns jsonb language plpgsql security definer set search_path = tg, public, extensions as $$
 declare v_id text := tg.norm_id(p->>'id'); v_dev text := left(regexp_replace(coalesce(p->>'device', ''), '[^\w-]', '', 'g'), 80); v_out jsonb;
 begin
+  if tg.students_closed() then return jsonb_build_object('ok', false, 'closed', true); end if;
   if v_id = '' or v_dev = '' or not (exists (select 1 from tg.devices where device = v_dev and sid = v_id)
                                      or exists (select 1 from tg.log where device = v_dev and sid = v_id and status = 'P')) then
     return jsonb_build_object('ok', false);
@@ -456,6 +477,7 @@ end $$;
 create or replace function public.ta_schedules(p jsonb) returns jsonb language plpgsql security definer set search_path = tg, public, extensions as $$
 declare v_id text := tg.norm_id(p->>'id'); v_dev text := left(regexp_replace(coalesce(p->>'device', ''), '[^\w-]', '', 'g'), 80);
 begin
+  if tg.students_closed() then return jsonb_build_object('ok', false, 'closed', true); end if;
   if v_id = '' or v_dev = '' or not (exists (select 1 from tg.devices where device = v_dev and sid = v_id)
                                      or exists (select 1 from tg.log where device = v_dev and sid = v_id and status = 'P')) then
     return jsonb_build_object('ok', false);
@@ -1140,7 +1162,7 @@ begin
     'open_session(text,text,text,int,int,boolean,boolean,jsonb)', 'live_status(text,text)', 'extend_session(text,text,int)', 'close_session(text,text)',
     'random_check(text,text,int)', 'session_mark(text,text,text)', 'group_state(text,text,text,int)', 'week_view(text,text,text,int)', 'group_summary(text,text,text)',
     'mark(text,text,text,int,text,text)', 'mark_all(text,text,text,int)', 'mark_weeks(text,text,text,jsonb,text)', 'add_guest(text,text,text,int,text)', 'grades_view(text,text,text)', 'ask_data(text)',
-    'save_items(text,text,numeric,jsonb)', 'import_attendance(text,text,jsonb)', 'team_view(text,text,int)', 'save_team_scores(text,text,int,jsonb)', 'team_add_member(text,text,int,text)', 'team_remove_member(text,text,int,text)', 'save_scores(text,text,text,jsonb)', 'final_export(text)', 'export_all(text)', 'change_history(text,text,text)', 'student_profile(text,text,text)', 'ta_activity(text,text)', 'add_student(text,text,text,text,text)', 'remove_student(text,text,text,text)', 'set_gemini_key(text,text)', 'gemini_key(text)'] loop
+    'save_items(text,text,numeric,jsonb)', 'set_students_closed(text,boolean)', 'students_closed(text)', 'import_attendance(text,text,jsonb)', 'team_view(text,text,int)', 'save_team_scores(text,text,int,jsonb)', 'team_add_member(text,text,int,text)', 'team_remove_member(text,text,int,text)', 'save_scores(text,text,text,jsonb)', 'final_export(text)', 'export_all(text)', 'change_history(text,text,text)', 'student_profile(text,text,text)', 'ta_activity(text,text)', 'add_student(text,text,text,text,text)', 'remove_student(text,text,text,text)', 'set_gemini_key(text,text)', 'gemini_key(text)'] loop
     execute 'revoke all on function public.' || f || ' from public';
     execute 'grant execute on function public.' || f || ' to anon, authenticated';
   end loop;

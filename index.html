@@ -40,7 +40,7 @@ try { if (localStorage.getItem('tg_theme') === 'light') document.documentElement
 try {
   if (localStorage.getItem('tg_lang') === 'ar') {
     document.documentElement.lang = 'ar'; document.documentElement.dir = 'rtl';
-    document.write('<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet"><script src="ar.js?v=13"><\/script>');
+    document.write('<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet"><script src="ar.js?v=14"><\/script>');
   }
 } catch (e) {}
 </script>
@@ -3734,7 +3734,7 @@ const BOOT = null;
     claimGroup: ['claim_group', ['p_pin', 'p_course', 'p_group']], assignGroup: ['assign_group', ['p_pin', 'p_course', 'p_group', 'p_ta']],
     removeGroup: ['remove_group', ['p_pin', 'p_course', 'p_group']], addStaff: ['add_staff', ['p_pin', 'p_name', 'p_user', 'p_pass', 'p_courses']],
     setStaffCourses: ['set_staff_courses', ['p_pin', 'p_name', 'p_courses']], removeStaff: ['remove_staff', ['p_pin', 'p_name']],
-    setTermStart: ['set_term_start', ['p_pin', 'p_date']],
+    setTermStart: ['set_term_start', ['p_pin', 'p_date']], setStudentsClosed: ['set_students_closed', ['p_pin', 'p_closed']], studentsClosed: ['students_closed', ['p_pin']],
     openSession: ['open_session', ['p_pin', 'p_course', 'p_group', 'p_week', 'p_minutes', 'p_strict', 'p_guests', 'p_also']],
     extendSession: ['extend_session', ['p_pin', 'p_id', 'p_minutes']], closeSession: ['close_session', ['p_pin', 'p_id']],
     randomCheck: ['random_check', ['p_pin', 'p_id', 'p_n']], sessionMark: ['session_mark', ['p_pin', 'p_id', 'p_sid']], groupState: ['group_state', ['p_pin', 'p_course', 'p_group', 'p_week']],
@@ -3744,7 +3744,14 @@ const BOOT = null;
     saveScores: ['save_scores', ['p_pin', 'p_course', 'p_group', 'p_changes']], finalExport: ['final_export', ['p_pin']], importAttendance: ['import_attendance', ['p_pin', 'p_course', 'p_rows']],
     teamView: ['team_view', ['p_pin', 'p_course', 'p_num']], saveTeamScores: ['save_team_scores', ['p_pin', 'p_course', 'p_num', 'p_changes']], teamAdd: ['team_add_member', ['p_pin', 'p_course', 'p_num', 'p_id']], teamRemove: ['team_remove_member', ['p_pin', 'p_course', 'p_num', 'p_id']], exportAll: ['export_all', ['p_pin']], changeHistory: ['change_history', ['p_pin', 'p_course', 'p_group']], studentProfile: ['student_profile', ['p_pin', 'p_course', 'p_id']], setGeminiKey: ['set_gemini_key', ['p_pin', 'p_key']], geminiKey: ['gemini_key', ['p_pin']], taActivity: ['ta_activity', ['p_pin', 'p_ta']], addStudent: ['add_student', ['p_pin', 'p_course', 'p_group', 'p_name', 'p_id']], removeStudent: ['remove_student', ['p_pin', 'p_course', 'p_group', 'p_id']]
   };
+  /* true: the student side (check-in, the student's page, Find a TA) is closed from here, with no database change; false: open */
+  const STUDENTS_CLOSED = true;
   async function api(fn, ...args) {
+    if (STUDENTS_CLOSED) {
+      if (fn === 'studentInfo') return { open: false, closed: true };
+      if (fn === 'studentStatus' || fn === 'taSchedules') return { ok: false, closed: true };
+      if (fn === 'checkIn' || fn === 'registerPhone') throw new Error('Tally Grades is closed for students for now.');
+    }
     const [name, params] = RPC[fn];
     const body = {};
     params.forEach((p, i) => { if (args[i] !== undefined) body[p] = args[i]; });
@@ -3876,6 +3883,7 @@ const BOOT = null;
     let r;
     try { r = await api('studentStatus', { id: id, device: phoneId() }); } catch (e) { box.innerHTML = ''; return; }
     if (!$('mystat')) return;
+    if (r.closed) { box.innerHTML = '<p class="note" style="text-align:center;margin-top:18px">Tally Grades is closed for students for now.</p>'; return; }
     if (!r.ok) { box.innerHTML = '<p class="note" style="text-align:center;margin-top:18px">Your attendance shows here after your first check-in from this phone.</p>'; return; }
     const lv = (f) => f === '' ? '' : f >= .75 ? 'hi' : f >= .5 ? 'mid' : 'lo';
     const word = { P: 'Present', A: 'Absent', E: 'Excused' };
@@ -3991,6 +3999,7 @@ const BOOT = null;
       app.innerHTML = '<div class="loading">Loading</div>';
       try { info = await api('studentInfo', B.s); }
       catch (e) { return closedView('No connection', 'Check your internet, then tap Try again.'); }
+      if (info.closed) return closedView('Closed for now', 'Tally Grades is closed for students for now.');
       if (!info.open) return closedView('Check-in is closed', 'Ask your TA to open it, then scan the QR code again.');
       const done = store.get('att_done_' + info.session);
       if (done) { try { return doneView(JSON.parse(done)); } catch (e) {} }
@@ -4280,6 +4289,8 @@ const BOOT = null;
         '<label class="f">New password again<input class="in" type="password" id="pn2" autocomplete="new-password"></label>' +
         '<div class="err" id="pwer"></div><button class="btn" id="pwgo" type="submit">Save</button></form>' +
         '<p class="note" style="margin-top:12px">Username: 3 to 30 letters, numbers, dots or dashes. Password: at least 6 characters. Other devices logged in as you are logged out.</p></section>' +
+      (me.role === 'Admin' ? '<section class="panel set"><h2>Students</h2><p class="note" style="margin-top:0" id="scs">Checking...</p>' +
+        '<div class="row"><button class="btn" id="scb" type="button" disabled>...</button></div><p class="note">Closed: no student can check in, see their page, their marks or Find a TA, until you open it again. Staff use the site as usual.</p></section>' : '') +
       (me.role === 'Admin' ? '<section class="panel set"><h2>Paper sheets with Gemini</h2><p class="note" style="margin-top:0">A free Gemini key lets every TA turn a photo of a paper attendance sheet into attendance. Make one at <a href="https://aistudio.google.com/api-keys" target="_blank" rel="noopener">aistudio.google.com/api-keys</a> (Create API key), then paste it here. It is kept in the database, never in the page, and only TAs who are logged in can use it.</p>' +
         '<form class="form" id="gkf"><label class="f">Gemini API key<input class="in" type="password" id="gk" autocomplete="off" spellcheck="false" placeholder="Paste the key"></label><p class="note" id="gks" style="margin:-4px 0 6px"></p><div class="err" id="gke"></div>' +
         '<div class="row"><button class="btn" type="submit">Save the key</button><button class="link danger" id="gkx" type="button" hidden>Remove the key</button></div></form></section>' : '') +
@@ -4289,6 +4300,17 @@ const BOOT = null;
       '</div></div>';
     draw();
     $('bk').onclick = () => go('');
+    if ($('scb')) {
+      const paint = (r) => { const c = !!r.closed; $('scs').innerHTML = c ? '<b style="color:#EF4444">The site is closed for students.</b>' : 'The site is open for students.';
+        $('scb').textContent = c ? 'Open it for students' : 'Close it for students'; $('scb').className = c ? 'btn' : 'btn danger'; $('scb').dataset.c = c ? '1' : ''; $('scb').disabled = false; };
+      api('studentsClosed', PIN).then(paint).catch(() => { $('scs').textContent = 'Run the latest tallygrades.sql in Supabase to use this.'; });
+      $('scb').onclick = async () => {
+        const close = !$('scb').dataset.c;
+        if (close && !confirm('Close Tally Grades for students? No student can check in or see anything until you open it again.')) return;
+        $('scb').disabled = true;
+        try { paint(await api('setStudentsClosed', PIN, close)); toast(close ? 'Closed for students.' : 'Open for students again.'); } catch (x) { $('scb').disabled = false; toast(errMsg(x)); }
+      };
+    }
     if ($('gkf')) {
       const show = (r) => { $('gks').textContent = r.set ? 'A key is saved (' + r.hint + ').' : 'No key yet.'; $('gkx').hidden = !r.set; };
       api('geminiKey', PIN).then(show).catch(() => {});
